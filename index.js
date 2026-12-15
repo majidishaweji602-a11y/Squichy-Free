@@ -84,6 +84,15 @@ const io = new Server(server);
 
 app.use(express.json());
 
+// Serve the Web panel from the same Heroku dyno as the bot.
+const WEB_ROOT = path.join(__dirname, 'Squichy Free (Web)');
+app.use(express.static(WEB_ROOT));
+app.get('/health', (req, res) => res.json({ ok: true, service: 'squichy-free' }));
+
+// The Web API forwards pairing requests to this same dyno's worker endpoints.
+require('./Squichy Free (Web)/api/api-routes')(app);
+
+
 const sessions = new Map(); 
 const pendingCodes = new Map(); 
 
