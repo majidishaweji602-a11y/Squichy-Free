@@ -21,7 +21,7 @@ const fakeWorker = http.createServer(async (req, res) => {
             return res.end(JSON.stringify({ success: false, error: 'unauthorized' }));
         }
         const payload = JSON.parse(body || '{}');
-        if (!/^\\d{7,15}$/.test(payload.numero || '')) {
+        if (!/^\d{7,15}$/.test(payload.numero || '')) {
             res.statusCode = 400;
             return res.end(JSON.stringify({ success: false, error: 'invalid_number' }));
         }
