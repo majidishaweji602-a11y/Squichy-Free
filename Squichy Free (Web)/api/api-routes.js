@@ -10,10 +10,7 @@ function cleanNumber(raw) {
 module.exports = function setupApiRoutes(app) {
     const WORKER_SECRET = app.locals.workerSecret || process.env.WORKER_SECRET || '';
     const OWNER_TOKEN_SECRET = app.locals.ownerTokenSecret || process.env.OWNER_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
-    const WORKER_SERVERS = (process.env.WORKER_SERVERS || app.locals.workerBaseUrl || '')
-        .split(',')
-        .map(value => value.trim().replace(/\/$/, ''))
-        .filter(Boolean);
+    const WORKER_SERVERS = [app.locals.workerBaseUrl || ''].filter(Boolean);
 
     async function requestJson(url, options = {}, timeoutMs = 6000) {
         const response = await fetch(url, {
