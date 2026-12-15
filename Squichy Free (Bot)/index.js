@@ -1,13 +1,13 @@
 console.clear();
 
 const util = require('util');
+const crypto = require('crypto');
 const NOISY_CONSOLE_PATTERNS = [
     'Connection Closed',
     'Cannot derive from empty media key',
     'rate-overlimit',
     'Failed to delete',
     "reading 'title'",
-    '@whiskeysockets/baileys',
     'Bad MAC',
     'PreKeyError'
 ];
@@ -18,7 +18,7 @@ function isNoisyLog(args) {
     const text = textOfArgs(args);
     return NOISY_CONSOLE_PATTERNS.some(p => text.includes(p));
 }
-['log', 'error', 'warn', 'info'].forEach((method) => {
+['log', 'info'].forEach((method) => {
     const original = console[method].bind(console);
     console[method] = (...args) => {
         if (isNoisyLog(args)) return;
@@ -34,24 +34,15 @@ const fs = require('fs');
 const pino = require('pino');
 const chalk = require('chalk');
 
-const {
-    default: makeWASocket,
-    useMultiFileAuthState,
-    DisconnectReason,
-    jidDecode,
-    makeInMemoryStore
-} = require('@whiskeysockets/baileys');
+let makeWASocket;
+let useMultiFileAuthState;
+let DisconnectReason;
+let jidDecode;
+let makeInMemoryStore;
 
-const {
-    smsg
-} = require('./myfunc');
+const baileysHelpers = require('./myfunc');
+const { smsg } = baileysHelpers;
 
-process.on('uncaughtException', (err) => {
-});
-process.on('unhandledRejection', (reason) => {
-});
-
-const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
 const SESSIONS_DIR = path.join(__dirname, 'sessions');
 const SETTINGS_DIR = path.join(__dirname, 'settings');
 fs.mkdirSync(SESSIONS_DIR, { recursive: true });
@@ -81,8 +72,24 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
+const WORKER_SECRET = process.env.WORKER_SECRET || crypto.randomBytes(32).toString('hex');
+const OWNER_TOKEN_SECRET = process.env.OWNER_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
+app.locals.workerSecret = WORKER_SECRET;
+app.locals.ownerTokenSecret = OWNER_TOKEN_SECRET;
+app.locals.workerBaseUrl = process.env.WORKER_BASE_URL || `http://127.0.0.1:${PORT}`;
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Serve the Web panel and owner panel from the same Heroku dyno as the bot.
+const WEB_ROOT = path.join(__dirname, '..', 'Squichy Free (Web)');
+app.use(express.static(WEB_ROOT));
+app.get(['/owner', '/admin'], (req, res) => res.sendFile(path.join(WEB_ROOT, 'owner.html')));
+app.get('/health', (req, res) => res.json({ ok: true, service: 'squichy-free' }));
+
+// Pairing and status APIs use this dyno as the default worker.
+require('../Squichy Free (Web)/api/api-routes')(app);
+
 
 const sessions = new Map(); 
 const pendingCodes = new Map(); 
@@ -117,7 +124,7 @@ async function loadExistingSessions() {
 async function createSession(numero, socketId) {
     const clean = numero.replace(/[^0-9]/g, '');
 
-    if (sessions.has(clean) && sessions.get(clean).status === 'connected') {
+    if (sessions.has(clean) && ['connected', 'connecting'].includes(sessions.get(clean).status)) {
         if (socketId) io.to(socketId).emit('error', { message: 'This number is already connected!' });
         return { success: false, error: 'already_connected' };
     }
@@ -131,6 +138,7 @@ async function createSession(numero, socketId) {
     sessions.set(clean, { status: 'connecting', connectedAt: null, name: null });
     broadcastSessions();
 
+    let storeClearInterval;
     try {
         const sessionDir = getSessionDir(clean);
         fs.mkdirSync(sessionDir, { recursive: true });
@@ -153,7 +161,7 @@ async function createSession(numero, socketId) {
         const store = makeInMemoryStore({ logger: pino().child({ level: 'silent', stream: 'store' }) });
         store.bind(Primis.ev);
 
-        const storeClearInterval = setInterval(() => {
+        storeClearInterval = setInterval(() => {
             try { store.messages?.clear?.(); store.chats?.clear?.(); } catch (e) {}
         }, 3600000);
 
@@ -281,7 +289,6 @@ async function createSession(numero, socketId) {
     }
 }
 
-const WORKER_SECRET = process.env.WORKER_SECRET || "sqx_worker_9f2a7c1e4b8d3f60";
 const MAX_SESSIONS = 100;
 
 app.get('/api/status', (req, res) => {
@@ -323,7 +330,7 @@ app.post('/api/disconnect', async (req, res) => {
     }
     try { fs.rmSync(getSessionDir(numero), { recursive: true, force: true }); } catch {}
 
-    res.json({ ok: true, hadActiveSession: !!session });
+    res.json({ success: true, ok: true, hadActiveSession: !!session });
 });
 
 app.get('/api/sessions', (req, res) => {
@@ -365,10 +372,36 @@ io.on('connection', (socket) => {
     });
 });
 
-server.listen(PORT, async () => {
-    console.log(chalk.hex('#6c5ce7').bold(`\n╔══════════════════════════════════════╗`));
-    console.log(chalk.hex('#6c5ce7').bold(`║   Free Bug — Multi-Session     ║`));
-    console.log(chalk.hex('#6c5ce7').bold(`║   http://localhost:${PORT}              ║`));
-    console.log(chalk.hex('#6c5ce7').bold(`╚══════════════════════════════════════╝\n`));
-    await loadExistingSessions();
-});
+async function startServer() {
+    try {
+        const baileys = await import('@whiskeysockets/baileys');
+        makeWASocket = baileys.default;
+        useMultiFileAuthState = baileys.useMultiFileAuthState;
+        DisconnectReason = baileys.DisconnectReason;
+        jidDecode = baileys.jidDecode;
+        makeInMemoryStore = baileys.makeInMemoryStore;
+
+        if (!makeWASocket || !useMultiFileAuthState || !DisconnectReason || !jidDecode || !makeInMemoryStore) {
+            throw new Error('The installed Baileys package is missing a required export.');
+        }
+        baileysHelpers.configureBaileys(baileys);
+
+        server.listen(PORT, '0.0.0.0', async () => {
+            console.log(chalk.hex('#6c5ce7').bold(`\n╔══════════════════════════════════════╗`));
+            console.log(chalk.hex('#6c5ce7').bold(`║   Free Bug — Multi-Session     ║`));
+            console.log(chalk.hex('#6c5ce7').bold(`║   http://localhost:${PORT}              ║`));
+            console.log(chalk.hex('#6c5ce7').bold(`╚══════════════════════════════════════╝\n`));
+            console.log('[startup] Official Baileys package loaded.');
+            try {
+                await loadExistingSessions();
+            } catch (error) {
+                console.error('[startup] Failed to restore saved sessions:', error);
+            }
+        });
+    } catch (error) {
+        console.error('[startup] Failed to load official Baileys package:', error);
+        process.exit(1);
+    }
+}
+
+startServer();
