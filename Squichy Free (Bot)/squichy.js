@@ -10,16 +10,7 @@ const similarity = require('similarity');
 const { spawn, exec, execSync } = require('child_process');
 const crypto = require('crypto');
 const os = require('os');
-const {
-  default: makeWASocket, 
-  proto, 
-  generateWAMessage, 
-  generateWAMessageFromContent, 
-  getContentType, 
-  prepareWAMessageMedia, 
-  baileys,
-  makeInMemoryStore
-} = require("@whiskeysockets/baileys");
+// Baileys is initialized by index.js; this command router does not need a second import.
 
 let premiumCache = [];
 function reloadPremium() {
