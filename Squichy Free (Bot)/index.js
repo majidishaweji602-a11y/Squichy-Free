@@ -72,7 +72,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-const PORT = process.env.SERVER_PORT || process.env.PORT || 3000;
+const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 const WORKER_SECRET = process.env.WORKER_SECRET || crypto.randomBytes(32).toString('hex');
 const OWNER_TOKEN_SECRET = process.env.OWNER_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
 app.locals.workerSecret = WORKER_SECRET;
