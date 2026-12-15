@@ -123,7 +123,7 @@ async function main() {
             body: JSON.stringify({ number: '255712345678' })
         });
         if (!validPair.response.ok || validPair.data.code !== 'TEST-PAIR-CODE') {
-            throw new Error('Web-to-worker pairing request failed.');
+            throw new Error(`Web-to-worker pairing request failed: HTTP ${validPair.response.status} ${JSON.stringify(validPair.data)}`);
         }
 
         const invalidPair = await request('/api/pair', {
