@@ -417,8 +417,14 @@ async function startServer() {
         jidDecode = baileys.jidDecode;
         makeInMemoryStore = baileys.makeInMemoryStore;
 
-        if (!makeWASocket || !useMultiFileAuthState || !DisconnectReason || !jidDecode || !makeInMemoryStore) {
-            throw new Error('The installed Baileys package is missing a required export.');
+        const missingExports = Object.entries({
+            default: makeWASocket,
+            useMultiFileAuthState,
+            DisconnectReason,
+            jidDecode
+        }).filter(([, value]) => typeof value === 'undefined').map(([name]) => name);
+        if (missingExports.length) {
+            throw new Error(`The installed Baileys package is missing required exports: ${missingExports.join(', ')}`);
         }
         baileysHelpers.configureBaileys(baileys);
 
