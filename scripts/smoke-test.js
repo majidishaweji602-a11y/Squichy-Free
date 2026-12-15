@@ -1,14 +1,47 @@
 const { spawn } = require('child_process');
+const http = require('http');
 
 const port = 3187;
 const base = `http://127.0.0.1:${port}`;
+const fakeWorkerPort = 3188;
+const fakeWorker = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString();
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/api/status' && req.method === 'GET') {
+        return res.end(JSON.stringify({ available: true }));
+    }
+    if (req.url === '/api/sessions' && req.method === 'GET') {
+        return res.end('[]');
+    }
+    if (req.url === '/api/generate-pair' && req.method === 'POST') {
+        if (req.headers['x-worker-secret'] !== 'ci-worker-secret') {
+            res.statusCode = 401;
+            return res.end(JSON.stringify({ success: false, error: 'unauthorized' }));
+        }
+        const payload = JSON.parse(body || '{}');
+        if (!/^\\d{7,15}$/.test(payload.numero || '')) {
+            res.statusCode = 400;
+            return res.end(JSON.stringify({ success: false, error: 'invalid_number' }));
+        }
+        return res.end(JSON.stringify({ success: true, code: 'TEST-PAIR-CODE' }));
+    }
+    if (req.url === '/api/disconnect' && req.method === 'POST') {
+        return res.end(JSON.stringify({ success: true, ok: true }));
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: 'not_found' }));
+});
+fakeWorker.listen(fakeWorkerPort, '127.0.0.1');
 const child = spawn(process.execPath, ['index.js'], {
     env: {
         ...process.env,
         PORT: String(port),
         SERVER_PORT: String(port),
         OWNER_CODE: 'ci-owner-code',
-        WORKER_SECRET: 'ci-worker-secret'
+        WORKER_SECRET: 'ci-worker-secret',
+        WORKER_SERVERS: `http://127.0.0.1:${fakeWorkerPort}`
     },
     stdio: ['ignore', 'pipe', 'pipe']
 });
@@ -84,6 +117,15 @@ async function main() {
             throw new Error('Authenticated owner sessions route failed.');
         }
 
+        const validPair = await request('/api/pair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ number: '255712345678' })
+        });
+        if (!validPair.response.ok || validPair.data.code !== 'TEST-PAIR-CODE') {
+            throw new Error('Web-to-worker pairing request failed.');
+        }
+
         const invalidPair = await request('/api/pair', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -96,6 +138,7 @@ async function main() {
         process.stdout.write('PASS: app startup, Web pages, local worker routing, stats, and owner API.\\n');
     } finally {
         child.kill('SIGTERM');
+        fakeWorker.close();
     }
 }
 
