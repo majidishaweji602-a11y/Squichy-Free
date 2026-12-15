@@ -4,7 +4,8 @@
     "main": "./index.js",
     "type": "commonjs",
     "scripts": {
-        "start": "node index.js"
+        "start": "node index.js",
+        "test": "node --check index.js && node --check myfunc.js && node --check squichy.js && node --check '../Squichy Free (Web)/api/api-routes.js'"
     },
     "keywords": [
         "whiskeysockets",
@@ -19,10 +20,9 @@
         "@google/genai": "^1.8.0",
         "@hapi/boom": "^10.0.1",
         "@upstash/redis": "^1.34.4",
-        "@whiskeysockets/baileys": "npm:xzcbailz",
+        "@whiskeysockets/baileys": "7.2.2",
         "awesome-phonenumber": "^6.4.0",
         "axios": "^0.27.2",
-        "cache-manager": "^7.2.8",
         "canvafy": "^7.2.0",
         "chalk": "^4.1.2",
         "cheerio": "^1.0.0",
@@ -64,5 +64,8 @@
         "wa-sticker-formatter": "^4.4.4",
         "ws": "latest",
         "yt-search": "^2.10.4"
+    },
+    "engines": {
+        "node": "22.x"
     }
 }
