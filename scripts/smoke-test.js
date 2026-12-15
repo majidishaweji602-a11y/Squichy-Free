@@ -41,7 +41,7 @@ const child = spawn(process.execPath, ['index.js'], {
         SERVER_PORT: String(port),
         OWNER_CODE: 'ci-owner-code',
         WORKER_SECRET: 'ci-worker-secret',
-        WORKER_SERVERS: `http://127.0.0.1:${fakeWorkerPort}`
+        WORKER_BASE_URL: `http://127.0.0.1:${fakeWorkerPort}`
     },
     stdio: ['ignore', 'pipe', 'pipe']
 });
