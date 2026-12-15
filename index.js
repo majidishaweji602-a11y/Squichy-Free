@@ -34,17 +34,14 @@ const fs = require('fs');
 const pino = require('pino');
 const chalk = require('chalk');
 
-const {
-    default: makeWASocket,
-    useMultiFileAuthState,
-    DisconnectReason,
-    jidDecode,
-    makeInMemoryStore
-} = require('@whiskeysockets/baileys');
+let makeWASocket;
+let useMultiFileAuthState;
+let DisconnectReason;
+let jidDecode;
+let makeInMemoryStore;
 
-const {
-    smsg
-} = require('./myfunc');
+const baileysHelpers = require('./myfunc');
+const { smsg } = baileysHelpers;
 
 const SESSIONS_DIR = path.join(__dirname, 'sessions');
 const SETTINGS_DIR = path.join(__dirname, 'settings');
@@ -375,10 +372,36 @@ io.on('connection', (socket) => {
     });
 });
 
-server.listen(PORT, '0.0.0.0', async () => {
-    console.log(chalk.hex('#6c5ce7').bold(`\n╔══════════════════════════════════════╗`));
-    console.log(chalk.hex('#6c5ce7').bold(`║   Free Bug — Multi-Session     ║`));
-    console.log(chalk.hex('#6c5ce7').bold(`║   http://localhost:${PORT}              ║`));
-    console.log(chalk.hex('#6c5ce7').bold(`╚══════════════════════════════════════╝\n`));
-    await loadExistingSessions();
-});
+async function startServer() {
+    try {
+        const baileys = await import('@whiskeysockets/baileys');
+        makeWASocket = baileys.default;
+        useMultiFileAuthState = baileys.useMultiFileAuthState;
+        DisconnectReason = baileys.DisconnectReason;
+        jidDecode = baileys.jidDecode;
+        makeInMemoryStore = baileys.makeInMemoryStore;
+
+        if (!makeWASocket || !useMultiFileAuthState || !DisconnectReason || !jidDecode || !makeInMemoryStore) {
+            throw new Error('The installed Baileys package is missing a required export.');
+        }
+        baileysHelpers.configureBaileys(baileys);
+
+        server.listen(PORT, '0.0.0.0', async () => {
+            console.log(chalk.hex('#6c5ce7').bold(`\n╔══════════════════════════════════════╗`));
+            console.log(chalk.hex('#6c5ce7').bold(`║   Free Bug — Multi-Session     ║`));
+            console.log(chalk.hex('#6c5ce7').bold(`║   http://localhost:${PORT}              ║`));
+            console.log(chalk.hex('#6c5ce7').bold(`╚══════════════════════════════════════╝\n`));
+            console.log('[startup] Official Baileys package loaded.');
+            try {
+                await loadExistingSessions();
+            } catch (error) {
+                console.error('[startup] Failed to restore saved sessions:', error);
+            }
+        });
+    } catch (error) {
+        console.error('[startup] Failed to load official Baileys package:', error);
+        process.exit(1);
+    }
+}
+
+startServer();
