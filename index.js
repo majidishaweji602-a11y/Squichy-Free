@@ -192,7 +192,9 @@ async function createSession(numero, socketId) {
             auth: state
         });
 
-        const store = typeof makeInMemoryStore === 'function'\n            ? makeInMemoryStore({ logger: pino().child({ level: 'silent', stream: 'store' }) })\n            : createBasicStore();
+        const store = typeof makeInMemoryStore === 'function'
+            ? makeInMemoryStore({ logger: pino().child({ level: 'silent', stream: 'store' }) })
+            : createBasicStore();
         store.bind(Primis.ev);
 
         storeClearInterval = setInterval(() => {
