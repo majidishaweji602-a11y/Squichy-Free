@@ -4,7 +4,8 @@
     "main": "./index.js",
     "type": "commonjs",
     "scripts": {
-        "start": "node index.js"
+        "start": "node index.js",
+        "test": "node --check index.js && node --check myfunc.js && node --check squichy.js && node --check 'Squichy Free (Web)/api/api-routes.js'"
     },
     "keywords": [
         "whiskeysockets",
@@ -64,5 +65,8 @@
         "wa-sticker-formatter": "^4.4.4",
         "ws": "latest",
         "yt-search": "^2.10.4"
+    },
+    "engines": {
+        "node": "22.x"
     }
 }
