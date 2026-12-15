@@ -1,4 +1,14 @@
-const { jidNormalizedUser, proto, getContentType, areJidsSameUser } = require("@whiskeysockets/baileys")
+let jidNormalizedUser;
+let proto;
+let getContentType;
+let areJidsSameUser;
+
+exports.configureBaileys = function configureBaileys(baileys) {
+  jidNormalizedUser = baileys.jidNormalizedUser;
+  proto = baileys.proto;
+  getContentType = baileys.getContentType;
+  areJidsSameUser = baileys.areJidsSameUser;
+};
 const chalk = require('chalk')
 const fs = require('fs')
 
@@ -70,7 +80,7 @@ exports.smsg = (Primis, m, store) => {
 			let q = await store.loadMessage(m.chat, m.quoted.id, Primis)
  			return exports.smsg(Primis, q, store)
             }
-            let vM = m.quoted.fakeObj = M.fromObject({
+            let vM = m.quoted.fakeObj = M.create({
                 key: {
                     remoteJid: m.quoted.chat,
                     fromMe: m.quoted.fromMe,
@@ -92,7 +102,7 @@ exports.smsg = (Primis, m, store) => {
 
     m.reply = (text, quoted = m, chatId = m.chat, options = {}) => Buffer.isBuffer(text) ? Primis.sendMedia(chatId, text, 'file', '', quoted, { ...options }) : Primis.sendText(chatId, text, quoted, { ...options })
  
-	m.copy = () => exports.smsg(Primis, M.fromObject(M.toObject(m)))
+	m.copy = () => exports.smsg(Primis, M.create(m))
 
 	m.copyNForward = (jid = m.chat, forceForward = false, options = {}) => Primis.copyNForward(jid, m, forceForward, options)
     
