@@ -99,6 +99,40 @@ function getSessionDir(numero) {
     return path.join(SESSIONS_DIR, clean);
 }
 
+function createBasicStore() {
+    const messages = new Map();
+    const chats = new Map();
+    return {
+        messages,
+        chats,
+        bind(events) {
+            events.on('messages.upsert', ({ messages: incoming = [] }) => {
+                for (const message of incoming) {
+                    const jid = message?.key?.remoteJid;
+                    const id = message?.key?.id;
+                    if (!jid || !id) continue;
+                    if (!messages.has(jid)) messages.set(jid, new Map());
+                    messages.get(jid).set(id, message);
+                }
+            });
+            events.on('chats.upsert', incoming => {
+                for (const chat of incoming || []) {
+                    if (chat?.id) chats.set(chat.id, chat);
+                }
+            });
+            events.on('chats.update', incoming => {
+                for (const update of incoming || []) {
+                    if (!update?.id) continue;
+                    chats.set(update.id, { ...(chats.get(update.id) || {}), ...update });
+                }
+            });
+        },
+        async loadMessage(jid, id) {
+            return messages.get(jid)?.get(id) || null;
+        }
+    };
+}
+
 function broadcastSessions() {
     const data = [];
     for (const [numero, s] of sessions.entries()) {
@@ -158,7 +192,7 @@ async function createSession(numero, socketId) {
             auth: state
         });
 
-        const store = makeInMemoryStore({ logger: pino().child({ level: 'silent', stream: 'store' }) });
+        const store = typeof makeInMemoryStore === 'function'\n            ? makeInMemoryStore({ logger: pino().child({ level: 'silent', stream: 'store' }) })\n            : createBasicStore();
         store.bind(Primis.ev);
 
         storeClearInterval = setInterval(() => {
